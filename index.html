@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#120d2b">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2218%22 fill=%22%23120d2b%22/%3E%3Cpath d=%22M50 8 91 82H9Z%22 fill=%22%23facc15%22 stroke=%22%23a855f7%22 stroke-width=%226%22/%3E%3Ctext x=%2250%22 y=%2268%22 text-anchor=%22middle%22 font-size=%2225%22 font-weight=%22900%22 fill=%22%23120d2b%22%3EH%3C/text%3E%3C/svg%3E">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
 html,body{position:fixed;inset:0;width:100%;height:100%;height:100dvh;overflow:hidden;background:#090c14;color:#fff;font-family:'Segoe UI',sans-serif;touch-action:none}
@@ -276,6 +277,12 @@ html,body{position:fixed;inset:0;width:100%;height:100%;height:100dvh;overflow:h
 <div id="wait-live">प्रतीक्षा क्षेत्र • <span id="wait-live-time">00:40</span><canvas id="wait-mini" width="112" height="112"></canvas></div><div id="match-flow"><div class="flow-card"><div id="flow-title" style="font-size:clamp(20px,4vw,32px);font-weight:1000">मैच लोड हो रहा है...</div><div id="flow-load" class="load-art">⚡🎮</div><div id="flow-sub">बरमूडा लोड हो रहा है</div><div class="progress"><i id="flow-bar"></i></div><div id="flow-wait" style="display:none"><div class="room"><div class="avatar">🧍</div><div class="avatar">🏃</div><div class="avatar">🧍</div><div class="avatar">🏃</div><div class="room-label">बरमूडा • प्लेन में जाने से पहले प्रतीक्षा क्षेत्र</div></div><div>प्लेन आने में</div><div class="count" id="flow-count">00:40</div><div style="font-size:12px;color:#cbd5e1">40 सेकंड बाद सभी खिलाड़ी प्लेन में जाएंगे</div></div></div></div>
 
 <div id="rot-warn"><div style="font-size:44px">📱🔄</div><h3 style="color:#facc15;margin:8px 0">फोन को आड़ा (Landscape) करें!</h3><button class="sbtn" onclick="this.parentElement.classList.remove('on')">ठीक है</button></div>
+<div id="online-room-panel" style="position:fixed;z-index:15000;top:8px;right:8px;width:min(290px,calc(100vw - 16px));background:rgba(10,14,30,.94);border:1px solid #38bdf8;border-radius:10px;padding:9px;color:#fff;font:12px Arial;box-shadow:0 4px 18px #0009;touch-action:auto">
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>🌐 MyBattleGame Online Room</b><span id="online-status" style="color:#fbbf24">Offline</span></div>
+ <div style="display:flex;gap:5px;margin-top:7px"><input id="online-room-code" maxlength="24" placeholder="Room code (जैसे TEAM123)" style="min-width:0;flex:1;padding:8px;border-radius:6px;border:1px solid #64748b;background:#111827;color:white;text-transform:uppercase;touch-action:auto"><button id="online-join-btn" onclick="joinOnlineRoom()" style="padding:8px 10px;border:0;border-radius:6px;background:#0284c7;color:white;font-weight:bold">Join</button><button id="online-leave-btn" onclick="leaveOnlineRoom()" style="display:none;padding:8px 9px;border:0;border-radius:6px;background:#475569;color:white">Leave</button></div>
+ <div id="online-room-info" style="margin-top:6px;color:#cbd5e1">दोनों मोबाइल में एक ही Room code डालें। अधिकतम 4 खिलाड़ी।</div>
+</div>
+
 
 
 <style>
@@ -609,7 +616,8 @@ function startMatch(){
   sc=new THREE.Scene();sc.background=new THREE.Color(0x87ceeb);sc.fog=new THREE.FogExp2(0xa5cbe8,.0016);
   cam=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.25,800);
   ren=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});ren.setSize(innerWidth,innerHeight);ren.setPixelRatio(Math.min(devicePixelRatio,1.5));con.appendChild(ren.domElement);
-  sc.add(new THREE.HemisphereLight(0xdbeafe,0x3f6212,.95));const sun=new THREE.DirectionalLight(0xfffbeb,1.15);sun.position.set(140,220,100);sc.add(sun);
+  sc.add(new THREE.HemisphereLight(0xdbeafe,0x3f6212,.95));
+  Object.entries(mbgRemoteStates).forEach(([id,data])=>mbgApplyRemote(id,data));const sun=new THREE.DirectionalLight(0xfffbeb,1.15);sun.position.set(140,220,100);sc.add(sun);
   bots=[];houses=[];colGrid={};floorGrid={};doors=[];loot=[];cars=[];buls=[];sparks=[];gloos=[];barrels=[];props=[];clouds=[];zRad=850;matchElapsed=0;mapPin=null;mapOpen=false;doorInst=null;document.getElementById('dmg-layer').innerHTML='';
   bGeo=new THREE.CylinderGeometry(.045,.08,1.55,6);bGeo.rotateX(Math.PI/2);sGeo=new THREE.SphereGeometry(.14,5,5);
 
@@ -726,7 +734,7 @@ function startMatch(){
   const lw=document.getElementById('air-labels');lw.innerHTML='';airLabels=[];FF_ZONES.forEach(z=>{const el=document.createElement('div');el.className='flabel';el.innerText=z.name;lw.appendChild(el);airLabels.push({z,el})});
   const zm=new THREE.Mesh(new THREE.CylinderGeometry(850,850,60,48,1,true),new THREE.MeshBasicMaterial({color:0x3b82f6,transparent:true,opacity:.2,side:THREE.DoubleSide}));zm.position.y=30;sc.add(zm);plane.zm=zm;
 
-  applyHUDLayout();updFireIcon();updHUD();P.phase='WAITING';P.rig.root.visible=true;setUI('WAITING');run=true;lastT=performance.now();loop(lastT);
+  applyHUDLayout();updFireIcon();updHUD();const onlinePanel=document.getElementById('online-room-panel');if(onlinePanel)onlinePanel.style.display='none';P.phase='WAITING';P.rig.root.visible=true;setUI('WAITING');run=true;lastT=performance.now();loop(lastT);
   const flow=document.getElementById('match-flow'),title=document.getElementById('flow-title'),sub=document.getElementById('flow-sub'),bar=document.getElementById('flow-bar'),load=document.getElementById('flow-load'),wait=document.getElementById('flow-wait');
   flow.style.display='flex';flow.className='loading';wait.style.display='none';load.style.display='block';title.innerText='मैच लोड हो रहा है...';sub.innerText='बरमूडा मैप तैयार हो रहा है';bar.style.width='0%';document.getElementById('wait-live').style.display='none';
   const loadStart=performance.now();const loadTick=setInterval(()=>{const pct=Math.min(100,(performance.now()-loadStart)/2600*100);bar.style.width=pct+'%';if(pct>=100){clearInterval(loadTick);flow.style.display='none';document.getElementById('wait-live').style.display='block';let left=40;document.getElementById('wait-live-time').innerText='00:40';const waitTick=setInterval(()=>{left--;document.getElementById('wait-live-time').innerText='00:'+String(Math.max(0,left)).padStart(2,'0');if(left<=0){clearInterval(waitTick);document.getElementById('wait-live').style.display='none';if(waitingArena){sc.remove(waitingArena);waitingArena=null}waitingHidden.forEach(([o,v])=>o.visible=v);waitingHidden=[];plane.m.visible=true;plane.m.position.set(plane.x,plane.y,plane.z);P.x=plane.x;P.y=plane.y;P.z=plane.z;P.phase='PLANE';P.rig.root.visible=false;bots.forEach(b=>{b.phase='PLANE';b.jd=2+Math.random()*24});SFX.startPlane();setUI('PLANE');showToast('✈️ प्लेन निकल चुका है! कूदने के लिए JUMP दबाएँ');}},1000)}},100);
@@ -1247,6 +1255,7 @@ function loop(now){
   for(let i=sparks.length-1;i>=0;i--){const sp=sparks[i];sp.m.position.x+=sp.vx*dt;sp.m.position.y+=sp.vy*dt;sp.m.position.z+=sp.vz*dt;sp.vy-=18*dt;sp.l-=dt;if(sp.l<=0){sc.remove(sp.m);sparks.splice(i,1)}}
 
   drawMapCanvas(document.getElementById('mmap'),84,false);if(mapOpen)drawMapCanvas(document.getElementById('bigmap-canvas'),480,true);
+  mbgPublishPlayer(now);
   ren.render(sc,cam);
 }
 
@@ -1309,7 +1318,7 @@ function endG(w){
 function changeSpectate(dir){const alive=bots.filter(b=>b.phase==='GROUND'||b.phase==='CHUTE'||b.phase==='PLANE');if(!alive.length){document.getElementById('spectate-name').innerText='अब देखने के लिए खिलाड़ी नहीं बचे';return;}spectateIndex=(spectateIndex+dir+alive.length)%alive.length;const t=alive[spectateIndex];document.getElementById('spectate-name').innerText='👁️ 3D में देख रहे हैं: खिलाड़ी '+(spectateIndex+1)+' • बाकी '+alive.length;}
 
 function playAgain(){const panel=document.getElementById('eliminated-screen');panel.style.display='none';document.getElementById('hud-layer').style.pointerEvents='';document.getElementById('hud-layer').style.opacity='';document.getElementById('hud-layer').style.display='';run=false;cancelAnimationFrame(aid);startMatch()}
-function quitGame(){run=false;cancelAnimationFrame(aid);SFX.stopPlane();document.getElementById('eliminated-screen').style.display='none';document.getElementById('hud-layer').style.pointerEvents='';document.getElementById('hud-layer').style.opacity='';closeBigMap();if(P)P.sprint=false;['sprint-btn','crouch-btn','prone-btn','scp-btn'].forEach(id=>document.getElementById(id).classList.remove('on'));document.getElementById('hud-layer').style.display='none';document.getElementById('rot-warn').classList.remove('on');document.getElementById('game').style.display='none';document.getElementById('scope').style.display='none';document.getElementById('lobby').style.display='flex'}
+function quitGame(){run=false;cancelAnimationFrame(aid);SFX.stopPlane();document.getElementById('eliminated-screen').style.display='none';document.getElementById('hud-layer').style.pointerEvents='';document.getElementById('hud-layer').style.opacity='';closeBigMap();if(P)P.sprint=false;['sprint-btn','crouch-btn','prone-btn','scp-btn'].forEach(id=>document.getElementById(id).classList.remove('on'));document.getElementById('hud-layer').style.display='none';document.getElementById('rot-warn').classList.remove('on');document.getElementById('game').style.display='none';document.getElementById('scope').style.display='none';document.getElementById('lobby').style.display='flex';const onlinePanel=document.getElementById('online-room-panel');if(onlinePanel)onlinePanel.style.display='block'}
 
 let teamMicOn=false,teamSpeakerOn=true;let mutedTeamMates={};
 function toggleTeamVoicePanel(){const panel=document.getElementById('team-voice-panel');const opening=panel.style.display!=='block';panel.style.display=opening?'block':'none';if(opening)renderTeamVoiceMates();}
@@ -1353,6 +1362,39 @@ jy.addEventListener('touchcancel',()=>{kb.style.left='33px';kb.style.top='33px';
 
 ['shoot-btn','lfire-btn'].forEach(id=>{const el=document.getElementById(id);el.addEventListener('touchstart',e=>{if(hudEditMode)return;e.preventDefault();firing=true},{passive:false});el.addEventListener('touchend',()=>firing=false);el.addEventListener('touchcancel',()=>firing=false);el.addEventListener('mousedown',()=>{if(!hudEditMode)firing=true})});
 window.onresize=()=>{if(ren&&cam){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)}};
+
+// SUPABASE REALTIME: room presence + live player position broadcast (prototype sync)
+const MBG_SUPABASE_URL='https://omemmoimwtfcqrwiyljs.supabase.co';
+const MBG_SUPABASE_KEY='sb_publishable_HRbEApVXsOSTQWRQN5RGhw_jeCSbceV';
+let mbgSupabase=null,mbgChannel=null,mbgRoom='',mbgLastSend=0,mbgRemoteStates={},mbgRemoteMeshes={};
+const mbgSessionId=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random());
+try{if(window.supabase?.createClient)mbgSupabase=window.supabase.createClient(MBG_SUPABASE_URL,MBG_SUPABASE_KEY,{realtime:{params:{eventsPerSecond:20}}})}catch(e){console.warn('Supabase init failed',e)}
+function mbgSetOnlineStatus(text,color='#fbbf24'){const el=document.getElementById('online-status');if(el){el.textContent=text;el.style.color=color}}
+function mbgMakeRemote(id,data){if(!sc||mbgRemoteMeshes[id])return;const g=new THREE.Group();const color=(data&&data.color)||0x22c55e;const body=new THREE.Mesh(new THREE.CylinderGeometry(.34,.42,1.25,8),new THREE.MeshStandardMaterial({color,roughness:.8}));body.position.y=.92;const head=new THREE.Mesh(new THREE.SphereGeometry(.27,10,8),new THREE.MeshStandardMaterial({color:0xf1c7a5}));head.position.y=1.72;const marker=new THREE.Mesh(new THREE.TorusGeometry(.48,.045,6,16),new THREE.MeshBasicMaterial({color:0x38bdf8}));marker.rotation.x=Math.PI/2;marker.position.y=.08;g.add(body,head,marker);g.userData.playerName=(data&&data.name)||'Friend';g.position.set(Number(data?.x)||0,Number(data?.y)||0,Number(data?.z)||0);sc.add(g);mbgRemoteMeshes[id]=g}
+function mbgApplyRemote(id,data){if(!data||id===mbgSessionId)return;mbgRemoteStates[id]=data;if(sc){mbgMakeRemote(id,data);const g=mbgRemoteMeshes[id];if(g){g.position.set(Number(data.x)||0,Number(data.y)||0,Number(data.z)||0);g.rotation.y=Number(data.yaw)||0;g.visible=data.phase!=='ELIMINATED'}}}
+function mbgRemoveRemote(id){const g=mbgRemoteMeshes[id];if(g&&sc)sc.remove(g);delete mbgRemoteMeshes[id];delete mbgRemoteStates[id]}
+function mbgSyncPresence(){if(!mbgChannel)return;const state=mbgChannel.presenceState(),active={};Object.keys(state).forEach(k=>(state[k]||[]).forEach(v=>{if(v.sessionId&&v.sessionId!==mbgSessionId){active[v.sessionId]=true;mbgApplyRemote(v.sessionId,v)}}));Object.keys(mbgRemoteMeshes).forEach(id=>{if(!active[id])mbgRemoveRemote(id)});const count=Object.keys(state).reduce((n,k)=>n+(state[k]||[]).length,0);const info=document.getElementById('online-room-info');if(info)info.textContent='Room: '+mbgRoom+' • खिलाड़ी: '+count+'/4';}
+async function joinOnlineRoom(){
+ const code=(document.getElementById('online-room-code')?.value||'').trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'').slice(0,24);
+ if(!code){alert('Room code डालो, जैसे TEAM123');return}if(!mbgSupabase){alert('Supabase Realtime SDK लोड नहीं हुआ। Internet चालू करके पेज reload करें।');return}
+ if(mbgChannel)await leaveOnlineRoom();mbgRoom=code;mbgSetOnlineStatus('Connecting…');
+ mbgChannel=mbgSupabase.channel('mbg-room-'+code,{config:{broadcast:{self:false},presence:{key:mbgSessionId}}});
+ mbgChannel.on('broadcast',{event:'player'},({payload})=>{if(payload&&payload.sessionId!==mbgSessionId)mbgApplyRemote(payload.sessionId,payload)});
+ mbgChannel.on('presence',{event:'sync'},mbgSyncPresence);
+ mbgChannel.on('presence',{event:'join'},mbgSyncPresence);
+ mbgChannel.on('presence',{event:'leave'},mbgSyncPresence);
+ mbgChannel.subscribe(async status=>{
+   if(status==='SUBSCRIBED'){
+     const current=mbgChannel.presenceState();const count=Object.keys(current).reduce((n,k)=>n+(current[k]||[]).length,0);
+     if(count>=4){mbgSetOnlineStatus('Room Full','#f87171');alert('यह Room भर चुका है। अधिकतम 4 खिलाड़ी।');await leaveOnlineRoom();return}
+     await mbgChannel.track({sessionId:mbgSessionId,uid:myGameUID,name:'Player '+myGameUID.slice(-4),x:P?.x||0,y:P?.y||0,z:P?.z||0,yaw:P?.yaw||0,phase:P?.phase||'LOBBY',color:0x22c55e,online:true});
+     mbgSetOnlineStatus('Connected','#4ade80');document.getElementById('online-join-btn').style.display='none';document.getElementById('online-leave-btn').style.display='inline-block';document.getElementById('online-room-code').disabled=true;mbgSyncPresence();
+   }
+   else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){mbgSetOnlineStatus('Connection error','#f87171');console.error('Supabase channel status:',status)}
+ });
+}
+async function leaveOnlineRoom(){if(mbgChannel){try{await mbgChannel.untrack();await mbgSupabase.removeChannel(mbgChannel)}catch(e){console.warn(e)}mbgChannel=null}Object.keys(mbgRemoteMeshes).forEach(mbgRemoveRemote);mbgRemoteStates={};mbgRoom='';mbgSetOnlineStatus('Offline');const j=document.getElementById('online-join-btn'),l=document.getElementById('online-leave-btn'),i=document.getElementById('online-room-code'),info=document.getElementById('online-room-info');if(j)j.style.display='inline-block';if(l)l.style.display='none';if(i)i.disabled=false;if(info)info.textContent='दोनों मोबाइल में एक ही Room code डालें। अधिकतम 4 खिलाड़ी।'}
+function mbgPublishPlayer(now){if(!mbgChannel||!P||now-mbgLastSend<100)return;mbgLastSend=now;const payload={sessionId:mbgSessionId,uid:myGameUID,name:'Player '+myGameUID.slice(-4),x:Number(P.x)||0,y:Number(P.y)||0,z:Number(P.z)||0,yaw:Number(P.yaw)||0,phase:P.phase||'LOBBY',color:0x22c55e};mbgChannel.send({type:'broadcast',event:'player',payload}).catch(e=>console.warn('Realtime broadcast failed',e));}
 </script>
 </body>
 </html>
